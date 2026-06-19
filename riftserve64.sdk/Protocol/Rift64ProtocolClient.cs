@@ -904,6 +904,15 @@ public sealed partial class Rift64ProtocolClient
 
     public bool IsDataAvailable => _connection.IsDataAvailable;
 
+    /// <summary>
+    /// Whether the underlying client connection is still up. Because
+    /// <see cref="ReadKeyAsync(TimeSpan, CancellationToken)"/> returns
+    /// <c>null</c> for both an input timeout and a dropped socket (EOF), a
+    /// wait-loop should check this after a null read to tell the two apart and
+    /// avoid spinning at 100% CPU on a connection that has gone away.
+    /// </summary>
+    public bool IsConnected => _connection.IsConnected;
+
     public async Task<bool?> DrawMetatileAsync(
         byte mode,
         ushort mapAddr,
