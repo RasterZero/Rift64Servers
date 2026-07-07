@@ -9,8 +9,14 @@ public enum AnimatorAction : byte
     Stop = 0,
     /// <summary>Reset to frame 0, emit the first frame immediately, and run.</summary>
     Start = 1,
-    /// <summary>Same as <see cref="Start"/> in the first implementation; value reserved.</summary>
-    Restart = 2,
+    /// <summary>
+    /// Seek to a specific frame, draw it once, and leave the slot stopped
+    /// (client V1.2+; formerly a dead <c>Restart</c> alias of <see cref="Start"/>).
+    /// Carries a trailing frame argument on the wire — send it via
+    /// <see cref="Rift64ProtocolClient.GotoAnimatorFrameAsync"/>, not
+    /// <see cref="Rift64ProtocolClient.ControlAnimatorsAsync"/>.
+    /// </summary>
+    Goto = 2,
     /// <summary>Stop advancement but preserve all counters.</summary>
     Pause = 3,
     /// <summary>Continue from preserved counters.</summary>
@@ -107,6 +113,8 @@ public sealed partial class Rift64ProtocolClient
     /// Applies an <see cref="AnimatorAction"/> to the slots selected by
     /// <paramref name="slotMask"/> (bit <c>n</c> = slot <c>n</c>, 0..15). Returns
     /// the client's ACK/NAK, or <c>null</c> on timeout.
+    /// <see cref="AnimatorAction.Goto"/> carries a trailing frame argument and must
+    /// be sent through <see cref="GotoAnimatorFrameAsync"/> instead.
     /// </summary>
     public Task<bool?> ControlAnimatorsAsync(
         AnimatorAction action,
@@ -114,10 +122,44 @@ public sealed partial class Rift64ProtocolClient
         TimeSpan timeout = default,
         CancellationToken cancellationToken = default)
     {
+        if (action == AnimatorAction.Goto)
+        {
+            // Goto appends a 4th wire byte (the target frame); sending it without
+            // one would leave the client blocked reading the missing argument.
+            throw new ArgumentException(
+                "AnimatorAction.Goto requires a target frame; use GotoAnimatorFrameAsync.",
+                nameof(action));
+        }
+
         var args = new byte[3];
         args[0] = (byte)action;
         args[1] = (byte)(slotMask & 0xFF);
         args[2] = (byte)(slotMask >> 8);
+
+        return SendAnimatorCommandAsync(AnimatorSubAction, args, ResolveTimeout(timeout), cancellationToken);
+    }
+
+    /// <summary>
+    /// Seeks the configured slots selected by <paramref name="slotMask"/> to
+    /// <paramref name="frame"/> (0-based; the client clamps to the slot's last
+    /// frame), draws that frame once, and leaves them <b>stopped</b> — the
+    /// "settle on a rest pose" primitive that <see cref="StartAnimatorsAsync"/>
+    /// (reset to frame 0 and run) and <see cref="StopAnimatorsAsync"/> (freeze
+    /// wherever the tick landed) cannot express. Unconfigured slots are ignored.
+    /// A later Start/Resume stays coherent (the source pointer is repositioned).
+    /// Requires client V1.2+ (action 2 was previously a no-op alias of Start).
+    /// </summary>
+    public Task<bool?> GotoAnimatorFrameAsync(
+        ushort slotMask,
+        byte frame,
+        TimeSpan timeout = default,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new byte[4];
+        args[0] = (byte)AnimatorAction.Goto;
+        args[1] = (byte)(slotMask & 0xFF);
+        args[2] = (byte)(slotMask >> 8);
+        args[3] = frame;
 
         return SendAnimatorCommandAsync(AnimatorSubAction, args, ResolveTimeout(timeout), cancellationToken);
     }
