@@ -595,6 +595,10 @@ public static class Program
                 var keyChar = await client.ReadKeyAsync(TimeSpan.FromMinutes(5), cancellationToken).ConfigureAwait(false);
                 if (keyChar == null)
                 {
+                    if (!client.IsConnected)
+                    {
+                        return null;    // dropped: a closed socket returns null at once, forever
+                    }
                     continue;
                 }
 
@@ -971,7 +975,7 @@ public static class Program
             await client.WriteAtAsync(0, 11, $"Connecting to: {app.Name}...", Rift64Color.White, sessionCancellationToken).ConfigureAwait(false);
             await client.WriteAtAsync(0, 12, "========================================", Rift64Color.Cyan, sessionCancellationToken).ConfigureAwait(false);
 
-            using var remoteClient = new TcpClient();
+            using var remoteClient = new TcpClient { NoDelay = true };
             using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(sessionCancellationToken);
             connectCts.CancelAfter(TimeSpan.FromSeconds(5));
 

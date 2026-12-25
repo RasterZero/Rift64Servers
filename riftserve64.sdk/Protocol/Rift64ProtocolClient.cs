@@ -1155,7 +1155,7 @@ public sealed partial class Rift64ProtocolClient
 
             if (read <= 0)
             {
-                continue;
+                return null;    // connection closed: no ACK can arrive any more
             }
 
             var value = (byte)(buffer[0] & 0x7F);

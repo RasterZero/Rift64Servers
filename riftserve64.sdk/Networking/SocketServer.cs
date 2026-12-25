@@ -234,6 +234,10 @@ public sealed class SocketServer : IAsyncDisposable
                     continue;
                 }
 
+                // Commands are small and already paced by the baud throttle; Nagle
+                // would hold them back until the previous packet is acknowledged.
+                tcpClient.NoDelay = true;
+
                 // Handle the connection and perform Ssl Handshake in background to prevent blocking
                 _ = Task.Run(async () =>
                 {
